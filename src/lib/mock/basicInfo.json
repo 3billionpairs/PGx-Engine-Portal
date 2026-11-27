@@ -1,0 +1,21 @@
+{
+  "patient": {
+    "name": "Synthetic Patient G1",
+    "patientId": "SYN-G1",
+    "age": "40",
+    "sex": "Female",
+    "ancestry": "Synthetic sample (no patient data)"
+  },
+  "specimen": {
+    "sampleId": "g1-tf10-typical",
+    "type": "Peripheral blood (EDTA)",
+    "collectedDate": "2026-10-01",
+    "receivedDate": "2026-10-02",
+    "issuedDate": "2026-10-14"
+  },
+  "order": {
+    "clinician": "Dr. Synthetic Example",
+    "facility": "Golden sample (S6)",
+    "indication": "Synthetic test sample"
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "requestedDrugs": [
+    {
+      "id": "PA449053",
+      "name": "clopidogrel"
+    },
+    {
+      "id": "PA450774",
+      "name": "pantoprazole"
+    },
+    {
+      "id": "PA451906",
+      "name": "Warfarin"
+    },
+    {
+      "id": "PA451578",
+      "name": "Tacrolimus"
+    },
+    {
+      "id": "PA166272921",
+      "name": "abrocitinib"
+    },
+    {
+      "id": "PA452632",
+      "name": "acenocoumarol"
+    },
+    {
+      "id": "PA448320",
+      "name": "allopurinol"
+    },
+    {
+      "id": "PA10251",
+      "name": "atazanavir"
+    },
+    {
+      "id": "PA166179849",
+      "name": "avatrombopag"
+    },
+    {
+      "id": "PA448515",
+      "name": "azathioprine"
+    },
+    {
+      "id": "PA165971474",
+      "name": "belinostat"
+    },
+    {
+      "id": "PA166268761",
+      "name": "belzutifan"
+    },
+    {
+      "id": "PA166153491",
+      "name": "brivaracetam"
+    },
+    {
+      "id": "PA448771",
+      "name": "capecitabine"
+    },
+    {
+      "id": "PA448809",
+      "name": "carisoprodol"
+    },
+    {
+      "id": "PA448871",
+      "name": "celecoxib"
+    },
+    {
+      "id": "PA449015",
+      "name": "citalopram"
+    },
+    {
+      "id": "PA10888",
+      "name": "clobazam"
+    },
+    {
+      "id": "PA449048",
+      "name": "clomipramine"
+    },
+    {
+      "id": "PA166400021",
+      "name": "deuruxolitinib"
+    },
+    {
+      "id": "PA166110257",
+      "name": "dexlansoprazole"
+    },
+    {
+      "id": "PA449283",
+      "name": "diazepam"
+    },
+    {
+      "id": "PA166114961",
+      "name": "dolutegravir"
+    },
+    {
+      "id": "PA449409",
+      "name": "doxepin"
+    },
+    {
+      "id": "PA449421",
+      "name": "dronabinol"
+    },
+    {
+      "id": "PA449441",
+      "name": "efavirenz"
+    },
+    {
+      "id": "PA166182720",
+      "name": "erdafitinib"
+    },
+    {
+      "id": "PA10074",
+      "name": "escitalopram"
+    },
+    {
+      "id": "PA10075",
+      "name": "esomeprazole"
+    },
+    {
+      "id": "PA166153431",
+      "name": "flibanserin"
+    },
+    {
+      "id": "PA449654",
+      "name": "flucytosine"
+    },
+    {
+      "id": "PA128406956",
+      "name": "fluorouracil"
+    },
+    {
+      "id": "PA449683",
+      "name": "flurbiprofen"
+    },
+    {
+      "id": "PA449688",
+      "name": "fluvastatin"
+    },
+    {
+      "id": "PA164746820",
+      "name": "fosphenytoin"
+    },
+    {
+      "id": "PA449957",
+      "name": "ibuprofen"
+    },
+    {
+      "id": "PA449969",
+      "name": "imipramine"
+    },
+    {
+      "id": "PA450085",
+      "name": "irinotecan"
+    },
+    {
+      "id": "PA450180",
+      "name": "lansoprazole"
+    },
+    {
+      "id": "PA166160006",
+      "name": "lesinurad"
+    },
+    {
+      "id": "PA165958395",
+      "name": "lornoxicam"
+    },
+    {
+      "id": "PA166272922",
+      "name": "mavacamten"
+    },
+    {
+      "id": "PA450353",
+      "name": "meloxicam"
+    },
+    {
+      "id": "PA450379",
+      "name": "mercaptopurine"
+    },
+    {
+      "id": "PA450600",
+      "name": "nateglinide"
+    },
+    {
+      "id": "PA165958345",
+      "name": "nilotinib"
+    },
+    {
+      "id": "PA450704",
+      "name": "omeprazole"
+    },
+    {
+      "id": "PA165291492",
+      "name": "pazopanib"
+    },
+    {
+      "id": "PA450921",
+      "name": "phenprocoumon"
+    },
+    {
+      "id": "PA450947",
+      "name": "phenytoin"
+    },
+    {
+      "id": "PA450985",
+      "name": "piroxicam"
+    },
+    {
+      "id": "PA451201",
+      "name": "quetiapine"
+    },
+    {
+      "id": "PA451216",
+      "name": "rabeprazole"
+    },
+    {
+      "id": "PA164888966",
+      "name": "raltegravir"
+    },
+    {
+      "id": "PA134308647",
+      "name": "rosuvastatin"
+    },
+    {
+      "id": "PA166225061",
+      "name": "sacituzumab govitecan"
+    },
+    {
+      "id": "PA166400041",
+      "name": "seladelpar"
+    },
+    {
+      "id": "PA451333",
+      "name": "sertraline"
+    },
+    {
+      "id": "PA166182736",
+      "name": "siponimod"
+    },
+    {
+      "id": "PA452620",
+      "name": "tegafur"
+    },
+    {
+      "id": "PA131890625",
+      "name": "tenoxicam"
+    },
+    {
+      "id": "PA451663",
+      "name": "thioguanine"
+    },
+    {
+      "id": "PA10233",
+      "name": "voriconazole"
+    },
+    {
+      "id": "PA448385",
+      "name": "amitriptyline"
+    },
+    {
+      "id": "PA451791",
+      "name": "trimipramine"
+    }
+  ]
+}
