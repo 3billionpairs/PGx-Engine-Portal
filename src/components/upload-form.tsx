@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FilePlus2, Pill, Search, Trash2, Upload } from "lucide-react";
-import { uploadBatch } from "@/app/actions";
+import { uploadBatch, uploadLinks } from "@/app/actions";
 import { plural } from "@/lib/format";
 import type { Drug } from "@/lib/lims";
 
 type Build = "" | "hg19" | "hg38";
 type Row = { key: string; file: File; sampleId: string; assembly: Build; drugs: string[] };
 
-const MAX_TOTAL = 4 * 1024 * 1024; // one request; Vercel refuses requests over 4.5 MB
+// Files go straight to Supabase Storage, which takes up to 50 MB a file on its Free plan.
+const MAX_FILE = 50 * 1024 * 1024;
 const ACCEPT = ".vcf,.gz";
 /** "TSVC_variants_IonXpress_094.genome.vcf" → "TSVC_variants_IonXpress_094" */
 const idFromName = (name: string) =>
@@ -22,6 +23,7 @@ export function UploadForm({ drugs, canAfford }: { drugs: Drug[]; canAfford: num
   const [rows, setRows] = useState<Row[]>([]);
   const [editing, setEditing] = useState<string | null>(null); // the row whose drugs are being chosen
   const [error, setError] = useState("");
+  const [step, setStep] = useState(""); // "Uploading 2 of 5…" while submitting
   const [pending, start] = useTransition();
 
   const add = (list: FileList | null) => {
@@ -35,19 +37,24 @@ export function UploadForm({ drugs, canAfford }: { drugs: Drug[]; canAfford: num
   const total = rows.reduce((n, r) => n + r.file.size, 0);
   const incomplete = rows.filter((r) => !r.assembly || !r.drugs.length || !r.sampleId.trim()).length;
   const short = rows.length > canAfford;
-  const tooBig = total > MAX_TOTAL;
+  const tooBig = rows.find((r) => r.file.size > MAX_FILE);
 
   const submit = () =>
     start(async () => {
       setError("");
-      const form = new FormData();
-      for (const r of rows) {
-        form.append("file", r.file);
-        form.append("sampleId", r.sampleId.trim());
-        form.append("assembly", r.assembly);
-        form.append("drugs", JSON.stringify(r.drugs));
+      const { links, error } = await uploadLinks(rows.length);
+      if (!links) return setError(error ?? "Couldn't start the upload. Try again.");
+      for (const [i, r] of rows.entries()) {
+        setStep(`Uploading ${i + 1} of ${rows.length}…`);
+        const res = await fetch(links[i].url, { method: "PUT", body: r.file, headers: { "Content-Type": "application/octet-stream" } }).catch(() => null);
+        if (!res?.ok) {
+          setStep("");
+          return setError(`${r.file.name} didn't upload. Check your connection and try again.`);
+        }
       }
-      const res = await uploadBatch(form);
+      setStep("Submitting…");
+      const res = await uploadBatch(rows.map((r, i) => ({ key: links[i].key, name: r.file.name, sampleId: r.sampleId.trim(), assembly: r.assembly, drugs: r.drugs })));
+      setStep("");
       if (res?.error) setError(res.error);
     });
 
@@ -142,14 +149,14 @@ export function UploadForm({ drugs, canAfford }: { drugs: Drug[]; canAfford: num
                     <Link href="/settings#funds" className="underline">add funds</Link>.
                   </>
                 ) : (
-                  "These files are over 4 MB together. Upload fewer at a time."
+                  `${tooBig!.file.name} is over 50 MB. Remove it, or ask us about larger files.`
                 ))}
             </p>
           ) : (
             incomplete > 0 && <p className="text-sm text-ink-2">Choose the genome build and drugs for {plural(incomplete, "sample")}.</p>
           )}
-          <button className="btn btn-primary ml-auto px-4" disabled={!rows.length || incomplete > 0 || short || tooBig || pending} onClick={submit}>
-            {pending ? "Uploading…" : rows.length ? `Submit batch of ${rows.length}` : "Submit batch"}
+          <button className="btn btn-primary ml-auto px-4" disabled={!rows.length || incomplete > 0 || short || !!tooBig || pending} onClick={submit}>
+            {pending ? step || "Uploading…" : rows.length ? `Submit batch of ${rows.length}` : "Submit batch"}
           </button>
         </div>
       </div>
@@ -171,7 +178,7 @@ function DropZone({ onFiles, big }: { onFiles: (files: FileList | null) => void;
           {big ? "Drop gVCF files here, or " : "Add more files: drop them here, or "}
           <span className="text-brand underline underline-offset-2">choose files</span>
         </span>
-        {big && <span className="mt-1 block text-sm text-ink-2">.vcf or .vcf.gz files, up to 4 MB together</span>}
+        {big && <span className="mt-1 block text-sm text-ink-2">.vcf or .vcf.gz files, up to 50 MB each</span>}
       </span>
       <input
         type="file"

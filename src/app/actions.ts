@@ -1,7 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { ADMIN, DEFAULT_PASSWORD_DAYS, defaultPasswordExpired } from "@/lib/admin";
+import { notify } from "@/lib/notify";
 import { adminDb, getLab, userDb, type Lab, type Report, type SignatureSnap } from "@/lib/db";
 import { blankDetails, DRUGS, exportToLims, getLimsSample, listLimsSamples, type Assembly, type BasicInfo, type Drug, type LimsListing, type LimsSample } from "@/lib/lims";
 import { plural } from "@/lib/format";
@@ -16,30 +19,57 @@ const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 // ---------- auth ----------
 
 export async function signIn(_: Result, form: FormData): Promise<Result> {
+  const email = field(form, "email").toLowerCase();
+  // Accounts are made in the admin portal; anyone else is told so instead of "wrong password".
+  const { data: lab } = await adminDb().from("labs").select("user_id, is_demo, must_set_password, password_issued_at").eq("email", email).maybeSingle();
+  if (!lab?.user_id) return { error: "This email isn't registered with PGx Engine. Contact us to set up your lab's account." };
+  if (defaultPasswordExpired(lab))
+    return { error: `Your default password has expired (they last ${DEFAULT_PASSWORD_DAYS} days). Use Forgot password below, or call us, for a new one.` };
+  const { error } = await (await userDb()).auth.signInWithPassword({ email, password: String(form.get("password")) });
+  if (error) return { error: error.code === "invalid_credentials" ? "That password is incorrect. Forgot it? Use the link below." : error.message };
+  redirect("/"); // getLab() sends a lab still on a default password to /password
+}
+
+/** The lab's own password, replacing the admin's default one (first sign-in) or the current one. */
+export async function setPassword(_: Result, form: FormData): Promise<Result> {
+  const password = String(form.get("password"));
+  if (password.length < 10) return { error: "Use at least 10 characters." };
+  if (password !== String(form.get("confirm"))) return { error: "The two passwords don't match." };
   const db = await userDb();
-  const { error } = await db.auth.signInWithPassword({
-    email: field(form, "email").toLowerCase(),
-    password: String(form.get("password")),
-  });
-  if (error) return { error: error.code === "invalid_credentials" ? "Email or password is incorrect." : error.message };
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: lab } = await db.from("labs").select("id, must_set_password, is_demo").single();
+  if (!lab) redirect("/login?error=no-lab");
+  if (lab.is_demo) return { error: "The test account's password can't be changed." };
+  const { error } = await db.auth.updateUser({ password });
+  if (error) return { error: error.code === "same_password" ? "Choose a password different from your current one." : error.message };
+  if (!lab.must_set_password) return { notice: "Password changed." };
+  await adminDb().from("labs").update({ must_set_password: false }).eq("id", lab.id);
   redirect("/");
 }
 
-export async function signUp(_: Result, form: FormData): Promise<Result> {
+/** "Forgot password": flags the lab for the admin, who issues a new default password. */
+export async function requestNewPassword(_: Result, form: FormData): Promise<Result> {
   const email = field(form, "email").toLowerCase();
-  const password = String(form.get("password"));
-  if (password !== String(form.get("confirm"))) return { error: "The two passwords don't match." };
-
-  const { data: lab, error: lookup } = await adminDb().from("labs").select("user_id").eq("email", email).maybeSingle();
-  if (lookup) return { error: "Couldn't check your email right now. Try again in a minute." };
-  if (!lab) return { error: "This email isn't registered with PGx Engine. Contact us to onboard your lab." };
-  if (lab.user_id) return { error: "An account already exists for this email. Sign in instead." };
-
-  const db = await userDb();
-  const { data, error } = await db.auth.signUp({ email, password });
-  if (error) return { error: error.message };
-  if (!data.session) return { notice: "Account created. Confirm your email from the link we sent, then sign in." };
-  redirect("/");
+  // Same answer whether or not the email is registered. The test account's password stays fixed.
+  // A repeat request changes nothing until the admin answers the first, so it can't flood the team.
+  const { data: lab } = await adminDb()
+    .from("labs")
+    .update({ password_help_at: new Date().toISOString() })
+    .eq("email", email)
+    .eq("is_demo", false)
+    .is("password_help_at", null)
+    .select("id, name")
+    .maybeSingle();
+  if (lab) {
+    const h = await headers();
+    const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+    await notify(`${lab.name} asked for a new password`, [
+      `${lab.name} (${email}) used "Forgot password" on the sign-in page.`,
+      `Issue a new default password, then share it with them by phone or email: ${site}${ADMIN}/clients/${lab.id}`,
+    ]);
+  }
+  return { notice: "Thanks. We've told the PGx Engine team, and they'll contact you with a new default password." };
 }
 
 export async function signOut() {
@@ -113,50 +143,64 @@ async function startBatch(lab: Lab, user: { email: string }, samples: NewSample[
 
 const SAMPLE_ID = /^[\w.-]{1,64}$/;
 const BAD_ID = "use up to 64 letters, numbers, dots, dashes or underscores";
-// ponytail: the whole batch goes in one request, and Vercel refuses requests over 4.5 MB.
-// Large gVCFs need uploading straight to storage instead; that waits on the upload-size decision.
-const MAX_UPLOAD = 4 * 1024 * 1024;
+const UPLOAD_KEY = /^[0-9a-f-]{36}\/uploads\/[0-9a-f-]{36}$/;
+const MAX_FILES = 100;
 
-/** A batch of gVCF files uploaded by hand: each with its sample ID, genome build and drugs. */
-export async function uploadBatch(form: FormData): Promise<Result> {
+/**
+ * One-time links for the browser to upload gVCFs straight to storage. Vercel refuses requests over
+ * 4.5 MB, so the files never pass through the portal; Supabase limits each file (50 MB on Free).
+ */
+export async function uploadLinks(count: number): Promise<{ links?: { key: string; url: string }[]; error?: string }> {
+  const { lab } = await getLab();
+  if (!(count >= 1 && count <= MAX_FILES)) return { error: `Upload 1 to ${MAX_FILES} files at a time.` };
+  const links = [];
+  for (let i = 0; i < count; i++) {
+    const key = `${lab.id}/uploads/${crypto.randomUUID()}`;
+    const { data, error } = await adminDb().storage.from("reports").createSignedUploadUrl(key);
+    if (error) return { error: "Couldn't start the upload. Try again in a minute." };
+    links.push({ key, url: data.signedUrl });
+  }
+  return { links };
+}
+
+/** The first bytes of an uploaded file, or null when it isn't there. */
+async function firstBytes(key: string) {
+  const secret = process.env.SUPABASE_SECRET_KEY!;
+  const res = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/reports/${key}`, {
+    headers: { apikey: secret, Authorization: `Bearer ${secret}`, Range: "bytes=0-15" },
+  });
+  // Storage answers the range with just those bytes. (Cancelling the stream instead would hang:
+  // Next keeps a copy of every server-side fetch response.)
+  return res.ok ? new Uint8Array(await res.arrayBuffer()).subarray(0, 16) : null;
+}
+
+export type UploadedSample = { key: string; name: string; sampleId: string; assembly: string; drugs: string[] };
+
+/** A batch of gVCFs the browser has uploaded (uploadLinks): each with its sample ID, genome build and drugs. */
+export async function uploadBatch(uploads: UploadedSample[]): Promise<Result> {
   const { user, lab } = await getLab();
-  const files = form.getAll("file").filter((f): f is File => f instanceof File);
-  const ids = form.getAll("sampleId").map((v) => String(v).trim());
-  const builds = form.getAll("assembly").map(String);
-  const drugIds = form.getAll("drugs").map(String);
-  if (!files.length) return { error: "Choose at least one gVCF file." };
-  if (ids.length !== files.length || builds.length !== files.length || drugIds.length !== files.length)
-    return { error: "The form didn't arrive complete. Reload the page and try again." };
-  if (files.reduce((n, f) => n + f.size, 0) > MAX_UPLOAD) return { error: "These files are over 4 MB together. Upload fewer at a time." };
+  if (!uploads.length) return { error: "Choose at least one gVCF file." };
+  if (uploads.length > MAX_FILES) return { error: `Upload up to ${MAX_FILES} files at a time.` };
 
   const known = new Map(DRUGS.map((d) => [d.id, d]));
-  const checked: (Omit<NewSample, "gvcfUrl" | "basicInfo"> & { bytes: Uint8Array; gz: boolean })[] = [];
-  for (const [i, f] of files.entries()) {
-    const sampleId = ids[i];
-    if (!SAMPLE_ID.test(sampleId)) return { error: `"${sampleId}" can't be a sample ID: ${BAD_ID}.` };
-    if (ids.indexOf(sampleId) !== i) return { error: `Sample ID ${sampleId} is used twice in this batch.` };
-    const assembly = builds[i];
-    if (assembly !== "hg19" && assembly !== "hg38") return { error: `Choose the genome build for ${sampleId}.` };
-    let requestedDrugs: Drug[] = [];
-    try {
-      requestedDrugs = (JSON.parse(drugIds[i]) as string[]).flatMap((id) => known.get(id) ?? []);
-    } catch { /* checked below */ }
-    if (!requestedDrugs.length) return { error: `Choose at least one drug for ${sampleId}.` };
-    const bytes = new Uint8Array(await f.arrayBuffer());
-    const gz = bytes[0] === 0x1f && bytes[1] === 0x8b;
-    if (!gz && !new TextDecoder().decode(bytes.subarray(0, 16)).startsWith("##fileformat=VCF"))
-      return { error: `${f.name} isn't a VCF file.` };
-    checked.push({ sampleId, assembly, requestedDrugs, source: "upload", bytes, gz });
-  }
-
-  // ponytail: if the batch then fails (balance, duplicate ID), these stored files are left unused.
   const samples: NewSample[] = [];
-  for (const { bytes, gz, ...s } of checked) {
-    const key = `${lab.id}/uploads/${crypto.randomUUID()}.vcf${gz ? ".gz" : ""}`;
-    const { error } = await adminDb().storage.from("reports").upload(key, bytes, { contentType: gz ? "application/gzip" : "text/plain" });
-    if (error) return { error: "Couldn't store the files. Try again in a minute." };
-    samples.push({ ...s, gvcfUrl: `upload:${key}`, basicInfo: blankDetails(s.sampleId) });
+  for (const [i, u] of uploads.entries()) {
+    const sampleId = String(u.sampleId).trim();
+    if (!SAMPLE_ID.test(sampleId)) return { error: `"${sampleId}" can't be a sample ID: ${BAD_ID}.` };
+    if (uploads.findIndex((x) => String(x.sampleId).trim() === sampleId) !== i) return { error: `Sample ID ${sampleId} is used twice in this batch.` };
+    const assembly = u.assembly;
+    if (assembly !== "hg19" && assembly !== "hg38") return { error: `Choose the genome build for ${sampleId}.` };
+    const requestedDrugs = (Array.isArray(u.drugs) ? u.drugs : []).flatMap((id) => known.get(String(id)) ?? []);
+    if (!requestedDrugs.length) return { error: `Choose at least one drug for ${sampleId}.` };
+    // Only this lab's own uploads, and only real VCFs (plain or gzipped).
+    if (!UPLOAD_KEY.test(u.key) || !u.key.startsWith(`${lab.id}/`)) return { error: "The upload didn't arrive complete. Try again." };
+    const head = await firstBytes(u.key);
+    if (!head) return { error: `${u.name} didn't finish uploading. Try again.` };
+    if (!(head[0] === 0x1f && head[1] === 0x8b) && !new TextDecoder().decode(head).startsWith("##fileformat=VCF"))
+      return { error: `${u.name} isn't a VCF file.` };
+    samples.push({ sampleId, assembly, requestedDrugs, source: "upload", gvcfUrl: `upload:${u.key}`, basicInfo: blankDetails(sampleId) });
   }
+  // ponytail: if the batch then fails (balance, duplicate ID), these stored files are left unused.
   return startBatch(lab, user, samples, "One of these sample IDs is already in another batch. Change it and try again.");
 }
 

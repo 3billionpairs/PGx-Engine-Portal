@@ -6,7 +6,10 @@ import { createClient } from "@supabase/supabase-js";
 import { checkPipeline } from "./pipeline";
 import type { BasicInfo, Drug } from "./lims";
 
-export type Lab = { id: string; email: string; name: string; price_per_report: number; balance: number };
+export type Lab = {
+  id: string; email: string; name: string; price_per_report: number; balance: number;
+  must_set_password: boolean; is_demo: boolean;
+};
 export type Status = "processing" | "ready" | "signed" | "failed";
 export type SignatureSnap = { name: string; designation: string; image: string };
 export type Signature = SignatureSnap & { id: string; role: "analysed" | "approved"; is_default: boolean };
@@ -47,14 +50,19 @@ export async function userDb() {
 export const adminDb = () =>
   createClient(URL, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
 
-/** The signed-in user and their lab. Redirects to /login when there is none. */
+/**
+ * The signed-in user and their lab. Redirects to /login when there is none, and to /password
+ * while the lab is still on a default password from the admin.
+ */
 export const getLab = cache(async () => {
   const db = await userDb();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
-  const readLab = () => db.from("labs").select("id, email, name, price_per_report, balance").single<Lab>();
+  const readLab = () =>
+    db.from("labs").select("id, email, name, price_per_report, balance, must_set_password, is_demo").single<Lab>();
   let { data: lab } = await readLab();
   if (!lab) redirect("/login?error=no-lab");
+  if (lab.must_set_password) redirect("/password");
   if (await checkPipeline(adminDb(), lab.id)) ({ data: lab } = await readLab()); // refunds change the balance
   return { db, user: { id: user.id, email: user.email! }, lab: lab! };
 });

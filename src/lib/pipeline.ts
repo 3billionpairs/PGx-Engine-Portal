@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { strToU8, zipSync } from "fflate";
 import { adminDb } from "./db";
 import { downloadGvcf, type Assembly, type Drug } from "./lims";
+import { notify } from "./notify";
 
 // The pipeline's entry point (Cloud Run). Unset: the mock at the bottom plays the pipeline.
 const ENTRY = process.env.PIPELINE_API_URL;
@@ -89,7 +90,10 @@ async function send(db: SupabaseClient, ids: string[], build: Assembly) {
  * tells the lab we're working on it.
  */
 async function runFailed(db: SupabaseClient, r: Run, error: string) {
-  if (r.runs >= RUNS) return void (await db.rpc("fail_report", { p_report: r.id, p_reason: error }));
+  if (r.runs >= RUNS) {
+    await db.rpc("fail_report", { p_report: r.id, p_reason: error });
+    return alertTeam(db, r, error, "The sample is marked failed, and the lab was refunded and told we're on it.");
+  }
   // Claim this run's failure, so two checks running at once can't both re-run it.
   const { data } = await db
     .from("reports")
@@ -98,7 +102,26 @@ async function runFailed(db: SupabaseClient, r: Run, error: string) {
     .eq("runs", r.runs)
     .eq("status", "processing")
     .select("id");
-  if (data?.length) await send(db, [r.id], r.assembly);
+  if (!data?.length) return;
+  await alertTeam(db, r, error, "The portal is running it again; the lab still sees it as processing.");
+  await send(db, [r.id], r.assembly);
+}
+
+/** Emails the team about a pipeline error. Not for the mock, whose errors are made up. */
+async function alertTeam(db: SupabaseClient, r: Run, error: string, outcome: string) {
+  if (!ENTRY) return;
+  const { data } = await db.from("reports").select("sample_id, pipeline_batch, labs(name)").eq("id", r.id)
+    .single<{ sample_id: string; pipeline_batch: string | null; labs: { name: string } }>();
+  await notify(`Pipeline error on run ${r.runs} of ${RUNS}: sample ${data?.sample_id}`, [
+    `Lab: ${data?.labs.name}`,
+    `Sample ID: ${data?.sample_id}`,
+    `Report ID (the pipeline's sample ID): ${r.id}`,
+    `Pipeline batch: ${data?.pipeline_batch ?? "not started"}`,
+    `Run: ${r.runs} of ${RUNS}`,
+    `Error: ${error}`,
+    "",
+    outcome,
+  ]);
 }
 
 const lastCheck = new Map<string, number>();

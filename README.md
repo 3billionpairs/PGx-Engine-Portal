@@ -16,8 +16,8 @@ cp .env.example .env.local   # fill from `supabase status -o env` (API_URL, PUBL
 npm run dev
 ```
 
-The seed onboards one lab, `demo@pgxengine.test`, with ₹1,50,000. Open `/login`, choose
-**Create your account**, and use that email (the local test password is noted in `supabase/seed.sql`).
+Add `ADMIN_PASSWORD` to `.env.local`, open `/ops-pgx-3bp`, and add a client there; sign in at
+`/login` with its email and the default password the admin portal shows.
 
 Checks: `supabase test db` runs the wallet rules (`supabase/tests/wallet.test.sql`).
 
@@ -29,50 +29,55 @@ Checks: `supabase test db` runs the wallet rules (`supabase/tests/wallet.test.sq
 | `SUPABASE_PUBLISHABLE_KEY` | same page (`sb_publishable_…`) |
 | `SUPABASE_SECRET_KEY` | same page (`sb_secret_…`). Server only. |
 | `PIPELINE_API_URL` | the pipeline's entry point (Cloud Run); unset = mock pipeline. For now the portal calls it, and reads the `pgx-engine-data` bucket, with this computer's `gcloud` sign-in, so leave it unset on Vercel until the pipeline sign-in is settled |
+| `ADMIN_PASSWORD` | the admin portal's password (unset = the portal stays shut). Changing it signs admins out |
+| `RESEND_API_KEY` | Resend (resend.com) key for alert emails to admin@3billionpairs.com; the domain must be verified there. Unset = alerts are only logged |
 
-None of these are exposed to the browser; the browser only talks to this app.
+None of these are exposed to the browser. The browser talks to this app, and uploads gVCFs
+straight to Supabase Storage through one-time links the app hands out.
 
 ## Deploy (Vercel + hosted Supabase)
 
-1. **Database**: create the tables in the hosted project (asks for its database password; the
-   seed is local only and isn't applied):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <project-ref>
-   npx supabase db push
-   ```
-2. **Supabase → Authentication**: set the Site URL to the portal's address. Sign-up sends a
-   confirmation email; Supabase's built-in mailer only reaches the project's own team, so either
-   add your own SMTP there or turn off "Confirm email" (only emails in `labs` can sign up either way).
-3. **Onboard labs** with the SQL below.
-4. **Vercel**: import the repo and add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and
-   `SUPABASE_SECRET_KEY`. Leave `PIPELINE_API_URL` out for now (see above), so the mock pipeline
-   runs. Set the Functions region to the Supabase project's region (Mumbai is `bom1`).
+1. **Database**: `npx supabase db push` (after `supabase login` and `supabase link`) creates the
+   tables. The seed is local only.
+2. **Supabase → Authentication → Sign In / Providers**: turn off **Allow new users to sign up**
+   (accounts come from the admin portal). Keep the **Email** provider on: turning it off stops
+   sign-in too.
+3. **Vercel**: import the repo, add the variables above (not `PIPELINE_API_URL` for now, so the
+   mock pipeline runs), and set the Functions region to the Supabase project's (Mumbai is `bom1`).
+4. **Clients**: add them in the admin portal.
 
-## Running the service (admin, from the Supabase SQL editor)
+## Admin portal (`/ops-pgx-3bp`)
 
-```sql
--- Onboard a lab. Only emails listed here can create an account.
-insert into labs (email, name, price_per_report) values ('reports@lab.example', 'Lab name', 1500);
+Linked from nowhere; its password is `ADMIN_PASSWORD`. Five wrong passwords from one address lock
+it for 15 minutes, and a sign-in lasts 8 hours. It shows password requests and failed samples
+(last 30 days), lists clients, adds a client (with its account, default password and opening
+balance), and per client: issue a new default password, add funds or a correction, change the
+name or price, and see batches and transactions.
 
--- Change a lab's price (applies to batches submitted after the change).
-update labs set price_per_report = 1200 where email = 'reports@lab.example';
-
--- Add funds until the payment gateway is in (negative amount = correction).
-select add_funds('reports@lab.example', 150000, 'NEFT UTR 1234');
-```
+The shared test account (`labs.is_demo`, for Razorpay's review) is an ordinary client marked in
+SQL: `update labs set is_demo = true, must_set_password = false where email = '…'`. Its password
+can't be changed, and the sign-in page shows its email and password while it exists. Remove it,
+and the notice in `src/app/login/page.tsx`, when payments are live.
 
 ## How it fits together
 
-- **Accounts**: email + password only. A database trigger refuses sign-up for emails not in `labs`.
+- **Accounts**: email + password, created only in the admin portal (sign-up is off, and a
+  database trigger refuses accounts for emails not in `labs`). A lab's first password is a
+  default one from the admin: it works for 7 days, and signing in with it leads to "Create your
+  password" before anything else (`getLab()` in `src/lib/db.ts`). "Forgot password" flags the lab
+  for the admin and emails the team; the admin issues a new default password, which replaces the
+  old one. Labs can change their password from Settings.
+- **Alerts** (`src/lib/notify.ts`) go to admin@3billionpairs.com: every error from the real
+  pipeline (re-run or final failure) and each new password request. support@ is the address
+  labs see.
 - **Wallet**: `submit_batch()` checks the balance, charges `samples × price` and creates the
   batch in one transaction. `fail_report()` marks a sample failed and refunds it once. Every
   pipeline error is on our side (the pipeline writes lab-side problems such as low quality into
   the report), so the portal quietly re-runs the sample, up to 3 runs in all. Only after the 3rd
   does it fail: it is refunded and the lab is told we're working on it.
   Every movement is a row in `wallet_txns`.
-- **About and policy pages** (`src/app/(info)`, public): About, Contact, Privacy, Refund and
-  return, Disclaimer. Company details and a few business decisions are `[placeholders]`: fill them
+- **About and policy pages** (`src/app/(info)`, public): About, Contact, Terms and conditions,
+  Privacy, Refund and return, Shipping and delivery, Disclaimer. Company details and a few business decisions are `[placeholders]`: fill them
   in `src/lib/company.ts` and in the bracketed lines of the pages, and have them reviewed before go-live.
 - **Access**: lab users can only read their own rows (row-level security). All writes run on the
   server with the secret key, scoped to the signed-in lab.
@@ -83,7 +88,8 @@ select add_funds('reports@lab.example', 150000, 'NEFT UTR 1234');
   signed reports. Signed reports are locked.
 - **New batch** offers two sources. **Fetch from LIMS** lists samples waiting in the lab's LIMS
   (nothing is fetched until it's chosen). **Upload gVCF files** takes files from the lab's computer
-  (up to 4 MB per batch for now, under Vercel's 4.5 MB request limit); staff set each sample's ID, genome build and drugs. Uploaded
+  (up to 50 MB a file, Supabase Free's limit; the browser uploads them straight to storage, since
+  Vercel refuses requests over 4.5 MB); staff set each sample's ID, genome build and drugs. Uploaded
   samples (`reports.source = 'upload'`) keep their gVCF in the `reports` bucket, get their patient
   details typed in on the review screen before signing, and are never exported to LIMS.
 - Reports are signed one at a time on the review screen ("Sign and open next"); there is no
