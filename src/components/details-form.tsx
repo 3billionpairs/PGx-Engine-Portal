@@ -21,7 +21,7 @@ export function DetailsForm({ reportId, details }: { reportId: string; details: 
     >
       <fieldset className="min-w-0 space-y-3">
         <legend className="mb-2 text-sm font-semibold text-ink-2">Patient</legend>
-        <Field name="name" label="Name" value={p.name} autoComplete="off" />
+        <Field name="name" label="Name" value={p.name} autoComplete="off" required />
         <div className="grid grid-cols-2 gap-3">
           <Field name="age" label="Age (years)" value={p.age} inputMode="numeric" />
           <label className="block">
