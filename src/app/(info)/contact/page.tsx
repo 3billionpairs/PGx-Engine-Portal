@@ -27,7 +27,7 @@ export default function ContactPage() {
 
       <h2>Privacy questions and complaints</h2>
       <p>
-        Write to our grievance officer, {COMPANY.grievanceOfficer}, at{" "}
+        Write to our grievance officer{COMPANY.grievanceOfficer && `, ${COMPANY.grievanceOfficer},`} at{" "}
         <a href={`mailto:${COMPANY.grievanceEmail}`}>{COMPANY.grievanceEmail}</a>, about how we handle personal data.
       </p>
     </>

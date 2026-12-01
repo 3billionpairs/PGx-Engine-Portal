@@ -67,8 +67,7 @@ export default function PrivacyPage() {
       <p>
         Lab staff can ask us to see, correct or delete their account data by writing to{" "}
         <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>. Patients should contact the lab that ran their test; the
-        lab answers their requests, and we help the lab do so. You can raise a complaint with our grievance officer,{" "}
-        {COMPANY.grievanceOfficer}, at <a href={`mailto:${COMPANY.grievanceEmail}`}>{COMPANY.grievanceEmail}</a>, and
+        lab answers their requests, and we help the lab do so. You can raise a complaint with our grievance officer{COMPANY.grievanceOfficer && `, ${COMPANY.grievanceOfficer},`} at <a href={`mailto:${COMPANY.grievanceEmail}`}>{COMPANY.grievanceEmail}</a>, and
         with the Data Protection Board of India.
       </p>
 

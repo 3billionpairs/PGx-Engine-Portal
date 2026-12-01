@@ -46,7 +46,7 @@ export default function TermsPage() {
       <p>
         Your lab pays the price per report set in its agreement with us, from a prepaid balance in the portal. Each
         sample is charged when you submit a batch. If a report fails on our side, its charge is refunded, as set out in
-        the <Link href="/refunds">refund and return policy</Link>. [Whether prices include GST.]
+        the <Link href="/refunds">refund and return policy</Link>. Prices are exclusive of GST, which is added at the applicable rate.
       </p>
 
       <h2>Your data</h2>

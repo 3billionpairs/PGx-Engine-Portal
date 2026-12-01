@@ -36,13 +36,13 @@ export default function RefundsPage() {
       <p>A batch starts as soon as you submit it, so it can’t be cancelled afterwards.</p>
 
       <h2>Money left in your balance</h2>
-      <p>[Whether, how and how quickly unused balance is refunded, for example when your lab’s agreement ends.]</p>
+      <p>Money added to your lab’s balance isn’t refundable, including when your lab’s agreement ends. It can be used only for reports.</p>
 
       <h2>Payment mistakes</h2>
       <p>
-        If you were charged twice or by mistake when adding money, write to us at{" "}
-        <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>. [How quickly a confirmed mistake is refunded, and to
-        which account.]
+        If you were charged twice or by mistake when adding money, write to us straight away at{" "}
+        <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>, with the payment reference. Once we confirm the mistake,
+        we refund it to the original payment method within 7 days.
       </p>
 
       <h2>Returns</h2>

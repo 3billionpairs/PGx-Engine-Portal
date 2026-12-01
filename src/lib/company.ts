@@ -8,8 +8,8 @@ export const COMPANY = {
   email: "support@3billionpairs.com", // for labs; alerts go to admin@ (src/lib/notify.ts)
   phone: "+91 77770 75544, +91 93508 88701, +91 97011 14611",
   hours: "Monday to Saturday, 9 am to 6 pm IST",
-  grievanceOfficer: "[Grievance officer's name]",
-  grievanceEmail: "[grievance@your-domain]",
+  grievanceOfficer: "", // a named person is better (IT Rules); left out of the text while empty
+  grievanceEmail: "support@3billionpairs.com",
   dataRegion: "India (Mumbai)",
   updated: "1 December 2026",
 };
