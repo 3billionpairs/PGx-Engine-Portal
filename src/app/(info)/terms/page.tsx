@@ -66,7 +66,7 @@ export default function TermsPage() {
       <p>
         We make reports with care, from the data your lab provides. To the extent the law allows, we aren’t liable for
         clinical decisions made with a report, and our total liability to your lab is limited to the amount it paid us
-        in the [12] months before the claim.
+        in the month before the claim.
       </p>
 
       <h2>Suspending or ending access</h2>
