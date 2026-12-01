@@ -32,7 +32,7 @@ export default function ShippingPage() {
 
       <h2>Delivery time</h2>
       <p>
-        Most reports are ready [within N hours] of submitting the batch. If a report takes longer, the portal shows it as
+        Most reports are ready within an hour of submitting the batch. If a report takes longer, the portal shows it as
         still processing; if it can’t be made, the portal tells you and the charge is refunded, as set out in the{" "}
         <Link href="/refunds">refund and return policy</Link>.
       </p>
@@ -40,7 +40,7 @@ export default function ShippingPage() {
       <h2>Adding funds</h2>
       <p>
         Money your lab adds to its balance appears in the portal as soon as the payment succeeds. If it doesn’t appear
-        within [N hours], contact us with the payment reference.
+        within 24 hours, contact us with the payment reference.
       </p>
 
       <h2>Questions</h2>

@@ -58,7 +58,10 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>How long we keep it</h2>
-      <p>[How long reports and patient details are kept, and what happens when a lab’s agreement ends.]</p>
+      <p>
+        We keep a lab’s reports and patient details while its agreement lasts, and afterwards too, so the lab can still
+        download its signed reports. A lab can ask us in writing to delete them.
+      </p>
 
       <h2>Your rights</h2>
       <p>

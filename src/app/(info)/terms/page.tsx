@@ -72,14 +72,14 @@ export default function TermsPage() {
       <h2>Suspending or ending access</h2>
       <p>
         We may suspend an account that breaks these terms or puts the service or patients’ data at risk. Either side can
-        end the agreement as it sets out. Signed reports stay available to download for [period] afterwards.
+        end the agreement as it sets out. Your lab’s signed reports stay available to download afterwards.
       </p>
 
       <h2>Changes to these terms</h2>
       <p>We may update these terms. We’ll tell labs about important changes before they apply.</p>
 
       <h2>Law and disputes</h2>
-      <p>These terms are governed by the laws of India. The courts of [city] have jurisdiction over any dispute.</p>
+      <p>These terms are governed by the laws of India. The courts of Hyderabad, Telangana have jurisdiction over any dispute.</p>
 
       <p className="mt-8">
         Questions about these terms? Write to <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a> or see{" "}

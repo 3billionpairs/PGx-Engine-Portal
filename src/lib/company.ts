@@ -3,15 +3,15 @@ import { FileText, Info, Mail, PackageCheck, ReceiptText, Scale, ShieldCheck } f
 // ponytail: fill these in before go-live. The About, Contact and policy pages all read them, and
 // show the [bracketed] text as is until then.
 export const COMPANY = {
-  name: "[Company legal name]",
-  address: "[Registered office address]",
+  name: "3BILLIONPAIRS TECHNOLOGIES PRIVATE LIMITED",
+  address: "Plot No 10, Sy No 160, 161 and 423, 4th Floor, Narsingi, Rajendranagar, K.V. Rangareddy 500075, Telangana, India",
   email: "support@3billionpairs.com", // for labs; alerts go to admin@ (src/lib/notify.ts)
   phone: "+91 77770 75544, +91 93508 88701, +91 97011 14611",
-  hours: "[Support hours, e.g. Monday to Saturday, 9 am to 6 pm IST]",
+  hours: "Monday to Saturday, 9 am to 6 pm IST",
   grievanceOfficer: "[Grievance officer's name]",
   grievanceEmail: "[grievance@your-domain]",
-  dataRegion: "[region where the portal's database is hosted]",
-  updated: "30 November 2026",
+  dataRegion: "India (Mumbai)",
+  updated: "1 December 2026",
 };
 
 /** Public pages, linked from the sign-in page and Settings. */
