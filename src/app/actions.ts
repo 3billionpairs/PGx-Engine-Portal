@@ -7,9 +7,10 @@ import { ADMIN, DEFAULT_PASSWORD_DAYS, defaultPasswordExpired } from "@/lib/admi
 import { notify } from "@/lib/notify";
 import { adminDb, getLab, userDb, type Lab, type Report, type SignatureSnap } from "@/lib/db";
 import { blankDetails, DRUGS, exportToLims, getLimsSample, listLimsSamples, type Assembly, type BasicInfo, type Drug, type LimsListing, type LimsSample } from "@/lib/lims";
-import { plural } from "@/lib/format";
+import { gstOn, plural } from "@/lib/format";
 import { toPdfs } from "@/lib/pdf";
 import { submitToPipeline } from "@/lib/pipeline";
+import { checkoutSigned, createOrder, creditPayment, razorpayKey } from "@/lib/razorpay";
 import { reportHtml, savePdf, signedPdf } from "@/lib/report";
 
 export type Result = { error?: string; notice?: string };
@@ -279,6 +280,37 @@ export async function signReports(ids: string[], analysedId: string | null, appr
   }
   if (blocked.length) return { signed, error: `${signed ? `Signed ${plural(signed, "report")}, but` : "Not signed:"} ${blocked.join("; ")}.` };
   return { signed };
+}
+
+// ---------- funds (Razorpay) ----------
+
+export type Checkout = { key: string; order: string; paise: number; email: string; lab: string };
+
+/** Starts adding `amount` rupees: a Razorpay order for it plus GST, which the browser then pays. */
+export async function startPayment(amount: number): Promise<{ checkout?: Checkout; error?: string }> {
+  const { lab, user } = await getLab();
+  if (!razorpayKey) return { error: "Online payment isn't available yet. Contact us to add funds." };
+  if (!Number.isInteger(amount) || amount < 1) return { error: "Enter the amount in whole rupees." };
+  const gst = gstOn(amount);
+  const paise = Math.round((amount + gst) * 100);
+  try {
+    const order = await createOrder(paise, { lab: lab.name, email: lab.email });
+    const { error } = await adminDb().from("payments").insert({ order_id: order, lab_id: lab.id, amount, gst });
+    if (error) throw error;
+    return { checkout: { key: razorpayKey, order, paise, email: user.email, lab: lab.name } };
+  } catch (e) {
+    console.error("startPayment:", e);
+    return { error: "We couldn't start the payment. Try again in a minute." };
+  }
+}
+
+/** The checkout's success callback. Razorpay's webhook does the same, in case the browser closes first. */
+export async function confirmPayment(r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }): Promise<Result> {
+  await getLab();
+  if (!checkoutSigned(r.razorpay_order_id, r.razorpay_payment_id, r.razorpay_signature))
+    return { error: "We couldn't confirm this payment. If money left your account, contact us with the payment reference." };
+  await creditPayment(r.razorpay_order_id, r.razorpay_payment_id);
+  return { notice: "Payment received. Your balance is updated." };
 }
 
 // ---------- export ----------

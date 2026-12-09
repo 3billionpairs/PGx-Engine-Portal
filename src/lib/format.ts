@@ -7,6 +7,11 @@ const dayTime = new Intl.DateTimeFormat("en-IN", {
 });
 
 export const inr = (n: number) => rupees.format(n);
+const exact = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+/** With paise, for amounts paid (GST can make them fractional). */
+export const inrExact = (n: number) => exact.format(n);
+/** Prices exclude GST; 18% is added on top when a lab adds funds. */
+export const gstOn = (amount: number) => Math.round(amount * 18) / 100;
 export const fmtDate = (s: string) => (s ? day.format(new Date(s)) : "—");
 export const fmtDateTime = (s: string) => `${dayTime.format(new Date(s))} IST`;
 

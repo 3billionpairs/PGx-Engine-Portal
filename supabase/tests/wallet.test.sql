@@ -1,7 +1,7 @@
 -- Wallet rules: run with `supabase test db`.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(14);
 
 insert into labs (email, name, price_per_report) values ('t@lab.test', 'Test lab', 1000);
 create temp table s as select
@@ -31,6 +31,12 @@ select fail_report((select id from reports where lab_id = pg_temp.lab() and samp
 select is(pg_temp.bal(), 2500.00, 'failing it twice refunds once');
 
 select lives_ok($$ select submit_batch(pg_temp.lab(), 'u', (select one from s)) $$, 'a failed sample can be resubmitted');
+
+insert into payments (order_id, lab_id, amount, gst) values ('order_t', pg_temp.lab(), 1000, 180);
+select is(payment_received('order_t', 'pay_t'), 1000.00, 'a paid order credits its amount, not the GST');
+select is(pg_temp.bal(), 2500.00, 'the balance goes up by it');
+select is(payment_received('order_t', 'pay_t'), null, 'the checkout callback and the webhook credit it only once');
+select is(payment_received('order_x', 'pay_x'), null, 'an order we never made credits nothing');
 
 select * from finish();
 rollback;

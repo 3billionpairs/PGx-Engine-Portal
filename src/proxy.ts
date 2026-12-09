@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Pages anyone may open: sign-in, the About, Contact and policy pages, and the admin portal
-// (which has its own password; see src/lib/admin.ts).
-const PUBLIC = /^\/(login|about|contact|terms|privacy|refunds|shipping|disclaimer|ops-pgx-3bp)(\/|$)/;
+// (which has its own password; see src/lib/admin.ts), and Razorpay's webhook (signed; see its route).
+const PUBLIC = /^\/(login|about|contact|terms|privacy|refunds|shipping|disclaimer|ops-pgx-3bp|api\/razorpay)(\/|$)/;
 
 // Keeps the Supabase session fresh and sends signed-out visitors to /login.
 export async function proxy(request: NextRequest) {

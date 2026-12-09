@@ -2,9 +2,11 @@ import Link from "next/link";
 import { BookOpen, Building2, History, KeyRound, LogOut, Plus, TriangleAlert, Wallet } from "lucide-react";
 import { signOut } from "@/app/actions";
 import { Body, NoWrap, PageHeader } from "@/components/ui";
+import { AddFunds } from "@/components/add-funds";
 import { INFO_PAGES } from "@/lib/company";
 import { getLab } from "@/lib/db";
 import { fmtDateTime, inr, LOW_BALANCE, plural } from "@/lib/format";
+import { razorpayKey } from "@/lib/razorpay";
 
 export const metadata = { title: "Settings" };
 
@@ -43,12 +45,14 @@ export default async function Settings({ searchParams }: PageProps<"/settings">)
                     Enough for {plural(Math.floor(lab.balance / lab.price_per_report), "report")} at {inr(lab.price_per_report)} each
                   </p>
                 </div>
-                <div className="sm:text-right">
-                  <button className="btn btn-primary" disabled><Plus className="size-4" aria-hidden /> Add funds</button>
-                  <p className="mt-2 max-w-60 text-[13px] text-ink-2">
-                    Online payment is being set up. To add funds now, <Link href="/contact" className="link">contact us</Link>.
-                  </p>
-                </div>
+                {razorpayKey ? <AddFunds price={lab.price_per_report} /> : (
+                  <div className="sm:text-right">
+                    <button className="btn btn-primary" disabled><Plus className="size-4" aria-hidden /> Add funds</button>
+                    <p className="mt-2 max-w-60 text-[13px] text-ink-2">
+                      Online payment is being set up. To add funds now, <Link href="/contact" className="link">contact us</Link>.
+                    </p>
+                  </div>
+                )}
               </div>
               {lab.balance < LOW_BALANCE && (
                 <p role="status" className="flex items-center gap-2 border-t border-rule-2 bg-warn-soft px-6 py-2.5 text-sm font-semibold text-warn">
@@ -56,8 +60,8 @@ export default async function Settings({ searchParams }: PageProps<"/settings">)
                 </p>
               )}
               <p className="border-t border-rule-2 bg-wash px-6 py-3 text-[13px] text-ink-2">
-                The price per report is set in your agreement with PGx Engine. Reports are charged when a batch is submitted,
-                and refunded if they fail on our side. <Link href="/refunds" className="link">Refund policy</Link>
+                The price per report is set in your agreement with PGx Engine and excludes GST, which is added when you add funds.
+                Reports are charged when a batch is submitted, and refunded if they fail on our side. <Link href="/refunds" className="link">Refund policy</Link>
               </p>
             </section>
 
