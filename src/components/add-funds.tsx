@@ -70,7 +70,7 @@ export function AddFunds({ price }: { price: number }) {
       </div>
       {ok && (
         <p className="text-[13px] text-ink-2">
-          Enough for {plural(Math.floor(n / price), "report")}. Plus {inrExact(gstOn(n))} GST (18%) and the payment gateway&apos;s fee, shown at checkout.
+          {n >= price && `Enough for ${plural(Math.floor(n / price), "report")}. `}Plus {inrExact(gstOn(n))} GST (18%) and the payment gateway&apos;s fee, shown at checkout.
         </p>
       )}
       <button className="btn btn-primary w-full" disabled={!ok || busy}>
