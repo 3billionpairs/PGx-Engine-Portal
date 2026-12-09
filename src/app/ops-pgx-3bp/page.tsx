@@ -8,7 +8,7 @@ import { addClient, dismissRequest, signInAdmin } from "./actions";
 
 type Client = {
   id: string; name: string; email: string; balance: number; price_per_report: number; user_id: string | null;
-  must_set_password: boolean; password_issued_at: string | null; password_help_at: string | null; is_demo: boolean;
+  must_set_password: boolean; password_issued_at: string | null; password_help_at: string | null;
 };
 type Failed = { id: string; sample_id: string; failure_reason: string | null; updated_at: string; lab_id: string; labs: { name: string } };
 
@@ -17,7 +17,7 @@ export default async function AdminHome() {
 
   const db = adminDb();
   const [{ data: clients }, { data: failed }, { data: accounts }] = await Promise.all([
-    db.from("labs").select("id, name, email, balance, price_per_report, user_id, must_set_password, password_issued_at, password_help_at, is_demo").order("name").returns<Client[]>(),
+    db.from("labs").select("id, name, email, balance, price_per_report, user_id, must_set_password, password_issued_at, password_help_at").order("name").returns<Client[]>(),
     db.from("reports")
       .select("id, sample_id, failure_reason, updated_at, lab_id, labs(name)")
       .eq("status", "failed")
@@ -106,10 +106,15 @@ export default async function AdminHome() {
               <label className="label" htmlFor="name">Lab name</label>
               <input id="name" name="name" required className="input" />
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label className="label" htmlFor="email">Email</label>
               <input id="email" name="email" type="email" required className="input" />
             </div>
+            <div>
+              <label className="label" htmlFor="phone">Billing phone</label>
+              <input id="phone" name="phone" type="tel" required placeholder="10-digit mobile" className="input" />
+            </div>
+            <p className="-mt-2 text-[13px] text-ink-3 sm:col-span-2">Both are filled in for the lab when it pays online.</p>
             <div>
               <label className="label" htmlFor="price">Price per report (₹)</label>
               <input id="price" name="price" inputMode="decimal" required defaultValue="1500" className="input" />

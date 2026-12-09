@@ -13,7 +13,7 @@ export default async function PasswordPage() {
   const db = await userDb();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
-  const { data: lab } = await db.from("labs").select("must_set_password, is_demo").single();
+  const { data: lab } = await db.from("labs").select("must_set_password").single();
   if (!lab) redirect("/login?error=no-lab");
   const first = lab.must_set_password;
 
@@ -35,21 +35,17 @@ export default async function PasswordPage() {
         </div>
       }
     >
-      {lab.is_demo ? (
-        <p className="text-sm">The test account&apos;s password can&apos;t be changed, so everyone reviewing the portal can sign in.</p>
-      ) : (
-        <ActionForm action={setPassword} submit={first ? "Save and continue" : "Change password"} wide>
-          <div>
-            <label className="label" htmlFor="password">New password</label>
-            <input id="password" name="password" type="password" required minLength={10} autoComplete="new-password" className="input" />
-            <p className="mt-1 text-[13px] text-ink-3">At least 10 characters.</p>
-          </div>
-          <div>
-            <label className="label" htmlFor="confirm">Confirm new password</label>
-            <input id="confirm" name="confirm" type="password" required autoComplete="new-password" className="input" />
-          </div>
-        </ActionForm>
-      )}
+      <ActionForm action={setPassword} submit={first ? "Save and continue" : "Change password"} wide>
+        <div>
+          <label className="label" htmlFor="password">New password</label>
+          <input id="password" name="password" type="password" required minLength={10} autoComplete="new-password" className="input" />
+          <p className="mt-1 text-[13px] text-ink-3">At least 10 characters.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="confirm">Confirm new password</label>
+          <input id="confirm" name="confirm" type="password" required autoComplete="new-password" className="input" />
+        </div>
+      </ActionForm>
     </AuthShell>
   );
 }

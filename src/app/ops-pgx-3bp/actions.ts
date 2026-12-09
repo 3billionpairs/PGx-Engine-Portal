@@ -10,6 +10,9 @@ import { inr } from "@/lib/format";
 const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const rupees = (v: string) => (v ? Number(v.replace(/[,₹\s]/g, "")) : NaN);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Razorpay fills it in at checkout. Indian numbers, with or without +91.
+const PHONE = /^(\+91)?[6-9]\d{9}$/;
+const phoneOf = (f: FormData) => field(f, "phone").replace(/[\s()-]/g, "");
 const weak = (p: string) => (p.length < 8 ? "Default passwords need at least 8 characters." : null);
 
 export async function signInAdmin(_: Result, form: FormData): Promise<Result> {
@@ -27,15 +30,16 @@ export async function signOutAdmin() {
 export async function addClient(_: Result, form: FormData): Promise<Result> {
   await requireAdmin();
   const name = field(form, "name"), email = field(form, "email").toLowerCase(), password = field(form, "password") || newPassword();
-  const price = rupees(field(form, "price")), opening = rupees(field(form, "balance") || "0");
+  const price = rupees(field(form, "price")), opening = rupees(field(form, "balance") || "0"), phone = phoneOf(form);
   if (!name) return { error: "Enter the lab's name." };
   if (!EMAIL.test(email)) return { error: "Enter a valid email." };
+  if (!PHONE.test(phone)) return { error: "Enter a 10-digit mobile number for billing." };
   if (!(price >= 0)) return { error: "Enter the price per report in rupees." };
   if (!(opening >= 0)) return { error: "Enter the opening balance in rupees, or 0." };
   if (weak(password)) return { error: weak(password)! };
 
   const db = adminDb();
-  const { data: lab, error } = await db.from("labs").insert({ name, email, price_per_report: price, must_set_password: true, password_issued_at: new Date().toISOString() }).select("id").single();
+  const { data: lab, error } = await db.from("labs").insert({ name, email, phone, price_per_report: price, must_set_password: true, password_issued_at: new Date().toISOString() }).select("id").single();
   if (error) return { error: error.code === "23505" ? "A client with this email already exists." : error.message };
   // The database's claim_lab trigger links the new account to the lab row just made.
   const { error: account } = await db.auth.admin.createUser({ email, password, email_confirm: true });
@@ -50,10 +54,11 @@ export async function addClient(_: Result, form: FormData): Promise<Result> {
 
 export async function updateClient(labId: string, _: Result, form: FormData): Promise<Result> {
   await requireAdmin();
-  const name = field(form, "name"), price = rupees(field(form, "price"));
+  const name = field(form, "name"), price = rupees(field(form, "price")), phone = phoneOf(form);
   if (!name) return { error: "Enter the lab's name." };
   if (!(price >= 0)) return { error: "Enter the price per report in rupees." };
-  const { error } = await adminDb().from("labs").update({ name, price_per_report: price }).eq("id", labId);
+  if (phone && !PHONE.test(phone)) return { error: "Enter a 10-digit mobile number for billing." };
+  const { error } = await adminDb().from("labs").update({ name, price_per_report: price, phone: phone || null }).eq("id", labId);
   if (error) return { error: error.message };
   revalidatePath(ADMIN, "layout");
   return { notice: "Saved. The new price applies to batches submitted from now on." };
@@ -83,9 +88,8 @@ export async function issuePassword(labId: string, _: Result, form: FormData): P
   const password = field(form, "password") || newPassword();
   if (weak(password)) return { error: weak(password)! };
   const db = adminDb();
-  const { data: lab } = await db.from("labs").select("user_id, is_demo").eq("id", labId).single();
+  const { data: lab } = await db.from("labs").select("user_id").eq("id", labId).single();
   if (!lab?.user_id) return { error: "This client has no account." };
-  if (lab.is_demo) return { error: "The test account's password is fixed: it's shown on the sign-in page." };
   // ponytail: the lab's open sessions stay signed in, but must choose a new password before anything else.
   const { error } = await db.auth.admin.updateUserById(lab.user_id, { password });
   if (error) return { error: error.message };

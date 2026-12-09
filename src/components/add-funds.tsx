@@ -24,6 +24,7 @@ const loadCheckout = () =>
 export function AddFunds({ price }: { price: number }) {
   const router = useRouter();
   const [amount, setAmount] = useState(String(price * 10));
+  const [remark, setRemark] = useState("");
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<Result>({});
   const n = Number(amount);
@@ -45,8 +46,8 @@ export function AddFunds({ price }: { price: number }) {
       amount: checkout.paise,
       currency: "INR",
       name: "PGx Engine",
-      description: "PGx Engine", // shown as the remark in UPI apps, which cut long text; the lab is in the order notes
-      prefill: { email: checkout.email },
+      description: remark.trim() || undefined, // the lab's own remark, shown in UPI apps and statements
+      prefill: { email: checkout.email, contact: checkout.phone ?? undefined },
       theme: { color: "#1A5AA6" },
       handler: async (r: RazorpayResult) => {
         // If this fails, Razorpay's webhook still credits the payment.
@@ -68,6 +69,8 @@ export function AddFunds({ price }: { price: number }) {
           value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").replace(/^0+/, ""))}
         />
       </div>
+      <label htmlFor="remark" className="label">Remark <span className="font-normal text-ink-3">(optional)</span></label>
+      <input id="remark" className="input" maxLength={30} autoComplete="off" placeholder="e.g. PO 1234" value={remark} onChange={(e) => setRemark(e.target.value)} />
       {ok && (
         <p className="text-[13px] text-ink-2">
           {n >= price && `Enough for ${plural(Math.floor(n / price), "report")}. `}Plus {inrExact(gstOn(n))} GST (18%) and the payment gateway&apos;s fee, shown at checkout.

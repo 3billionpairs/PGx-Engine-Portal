@@ -31,7 +31,7 @@ export default async function ClientPage({ params }: PageProps<"/ops-pgx-3bp/cli
         <Link href={ADMIN} className="link inline-flex items-center gap-1 text-sm"><ArrowLeft className="size-3.5" aria-hidden /> All clients</Link>
         <h1 className="mt-2 text-2xl font-bold">{lab.name}</h1>
         <p className="text-ink-2">
-          <span className="break-all">{lab.email}</span> · {clientStatus(lab, last)} · Last sign-in: {last ? fmtDateTime(last) : "never"}
+          <span className="break-all">{lab.email}</span>{lab.phone && ` · ${lab.phone}`} · {clientStatus(lab, last)} · Last sign-in: {last ? fmtDateTime(last) : "never"}
         </p>
       </div>
 
@@ -82,6 +82,11 @@ export default async function ClientPage({ params }: PageProps<"/ops-pgx-3bp/cli
             <div>
               <label className="label" htmlFor="price">Price per report (₹)</label>
               <input id="price" name="price" inputMode="decimal" required defaultValue={String(lab.price_per_report)} className="input max-w-40" />
+            </div>
+            <div>
+              <label className="label" htmlFor="phone">Billing phone</label>
+              <input id="phone" name="phone" type="tel" defaultValue={lab.phone ?? ""} placeholder="10-digit mobile" className="input max-w-60" />
+              <p className="mt-1 text-[13px] text-ink-3">Filled in for the lab, with its email, when it pays online.</p>
             </div>
           </ActionForm>
         </section>

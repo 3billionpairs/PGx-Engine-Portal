@@ -8,7 +8,7 @@ import type { BasicInfo, Drug } from "./lims";
 
 export type Lab = {
   id: string; email: string; name: string; price_per_report: number; balance: number;
-  must_set_password: boolean; is_demo: boolean;
+  must_set_password: boolean; phone: string | null;
 };
 export type Status = "processing" | "ready" | "signed" | "failed";
 export type SignatureSnap = { name: string; designation: string; image: string };
@@ -59,7 +59,7 @@ export const getLab = cache(async () => {
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
   const readLab = () =>
-    db.from("labs").select("id, email, name, price_per_report, balance, must_set_password, is_demo").single<Lab>();
+    db.from("labs").select("id, email, name, price_per_report, balance, must_set_password, phone").single<Lab>();
   let { data: lab } = await readLab();
   if (!lab) redirect("/login?error=no-lab");
   if (lab.must_set_password) redirect("/password");

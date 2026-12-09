@@ -56,7 +56,7 @@ const CHARS = "abcdefghjkmnpqrstuvwxyz23456789"; // no 0/o, 1/l/i: easy to read 
 export const newPassword = () =>
   [...randomBytes(12)].map((b, i) => (i && i % 4 === 0 ? "-" : "") + CHARS[b % CHARS.length]).join("");
 
-type Account = { is_demo: boolean; must_set_password: boolean; password_issued_at: string | null };
+type Account = { must_set_password: boolean; password_issued_at: string | null };
 
 /** A default password works for 7 days, or until the lab chooses its own. */
 export const DEFAULT_PASSWORD_DAYS = 7;
@@ -65,7 +65,6 @@ export const defaultPasswordExpired = (c: Account) =>
 
 /** How far a client's account has got, for the admin's lists. */
 export function clientStatus(c: Account, lastSignIn?: string | null) {
-  if (c.is_demo) return "Test account";
   if (defaultPasswordExpired(c)) return "Default password expired";
   if (c.must_set_password) return lastSignIn ? "On a default password" : "Waiting for first sign-in";
   return "Active";

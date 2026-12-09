@@ -107,10 +107,8 @@ export default async function Settings({ searchParams }: PageProps<"/settings">)
               <h2 id="acct-h" className="flex items-center gap-2 text-sm font-semibold text-ink-2"><Building2 className="size-4" aria-hidden /> Account</h2>
               <p className="mt-2 font-semibold">{lab.name}</p>
               <p className="text-sm break-all text-ink-2">{user.email}</p>
-              {!lab.is_demo && (
-                <Link href="/password" className="btn mt-4 w-full"><KeyRound className="size-4" aria-hidden /> Change password</Link>
-              )}
-              <form action={signOut} className={lab.is_demo ? "mt-4" : "mt-2"}>
+              <Link href="/password" className="btn mt-4 w-full"><KeyRound className="size-4" aria-hidden /> Change password</Link>
+              <form action={signOut} className="mt-2">
                 <button className="btn w-full"><LogOut className="size-4" aria-hidden /> Sign out</button>
               </form>
             </section>

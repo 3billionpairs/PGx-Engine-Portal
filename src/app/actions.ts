@@ -22,11 +22,12 @@ const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 export async function signIn(_: Result, form: FormData): Promise<Result> {
   const email = field(form, "email").toLowerCase();
   // Accounts are made in the admin portal; anyone else is told so instead of "wrong password".
-  const { data: lab } = await adminDb().from("labs").select("user_id, is_demo, must_set_password, password_issued_at").eq("email", email).maybeSingle();
+  const { data: lab } = await adminDb().from("labs").select("user_id, must_set_password, password_issued_at").eq("email", email).maybeSingle();
   if (!lab?.user_id) return { error: "This email isn't registered with PGx Engine. Contact us to set up your lab's account." };
   if (defaultPasswordExpired(lab))
     return { error: `Your default password has expired (they last ${DEFAULT_PASSWORD_DAYS} days). Use Forgot password below, or call us, for a new one.` };
   const { error } = await (await userDb()).auth.signInWithPassword({ email, password: String(form.get("password")) });
+  if (error?.code === "user_banned") return { error: "This account is closed. Contact us if you need it again." };
   if (error) return { error: error.code === "invalid_credentials" ? "That password is incorrect. Forgot it? Use the link below." : error.message };
   redirect("/"); // getLab() sends a lab still on a default password to /password
 }
@@ -39,9 +40,8 @@ export async function setPassword(_: Result, form: FormData): Promise<Result> {
   const db = await userDb();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
-  const { data: lab } = await db.from("labs").select("id, must_set_password, is_demo").single();
+  const { data: lab } = await db.from("labs").select("id, must_set_password").single();
   if (!lab) redirect("/login?error=no-lab");
-  if (lab.is_demo) return { error: "The test account's password can't be changed." };
   const { error } = await db.auth.updateUser({ password });
   if (error) return { error: error.code === "same_password" ? "Choose a password different from your current one." : error.message };
   if (!lab.must_set_password) return { notice: "Password changed." };
@@ -52,13 +52,12 @@ export async function setPassword(_: Result, form: FormData): Promise<Result> {
 /** "Forgot password": flags the lab for the admin, who issues a new default password. */
 export async function requestNewPassword(_: Result, form: FormData): Promise<Result> {
   const email = field(form, "email").toLowerCase();
-  // Same answer whether or not the email is registered. The test account's password stays fixed.
+  // Same answer whether or not the email is registered.
   // A repeat request changes nothing until the admin answers the first, so it can't flood the team.
   const { data: lab } = await adminDb()
     .from("labs")
     .update({ password_help_at: new Date().toISOString() })
     .eq("email", email)
-    .eq("is_demo", false)
     .is("password_help_at", null)
     .select("id, name")
     .maybeSingle();
@@ -284,7 +283,7 @@ export async function signReports(ids: string[], analysedId: string | null, appr
 
 // ---------- funds (Razorpay) ----------
 
-export type Checkout = { key: string; order: string; paise: number; email: string; lab: string };
+export type Checkout = { key: string; order: string; paise: number; email: string; phone: string | null; lab: string };
 
 /** Starts adding `amount` rupees: a Razorpay order for it plus GST, which the browser then pays. */
 export async function startPayment(amount: number): Promise<{ checkout?: Checkout; error?: string }> {
@@ -297,7 +296,7 @@ export async function startPayment(amount: number): Promise<{ checkout?: Checkou
     const order = await createOrder(paise, { lab: lab.name, email: lab.email });
     const { error } = await adminDb().from("payments").insert({ order_id: order, lab_id: lab.id, amount, gst });
     if (error) throw error;
-    return { checkout: { key: razorpayKey, order, paise, email: user.email, lab: lab.name } };
+    return { checkout: { key: razorpayKey, order, paise, email: user.email, phone: lab.phone, lab: lab.name } };
   } catch (e) {
     console.error("startPayment:", e);
     return { error: "We couldn't start the payment. Try again in a minute." };
