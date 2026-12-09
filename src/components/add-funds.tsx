@@ -45,7 +45,7 @@ export function AddFunds({ price }: { price: number }) {
       amount: checkout.paise,
       currency: "INR",
       name: "PGx Engine",
-      description: `Add ${inrExact(n)} to ${checkout.lab}'s balance`,
+      description: "PGx Engine", // shown as the remark in UPI apps, which cut long text; the lab is in the order notes
       prefill: { email: checkout.email },
       theme: { color: "#1A5AA6" },
       handler: async (r: RazorpayResult) => {
