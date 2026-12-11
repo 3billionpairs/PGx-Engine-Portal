@@ -28,8 +28,7 @@ Checks: `supabase test db` runs the wallet rules (`supabase/tests/wallet.test.sq
 | `SUPABASE_URL` | Supabase → Project Settings → API |
 | `SUPABASE_PUBLISHABLE_KEY` | same page (`sb_publishable_…`) |
 | `SUPABASE_SECRET_KEY` | same page (`sb_secret_…`). Server only. |
-| `PIPELINE_API_URL` | the pipeline's entry point, `https://pgx-entry-point-service-527347938351.asia-south1.run.app`. Unset = batches are refused |
-| `GOOGLE_SERVICE_ACCOUNT_KEY` | the JSON key of a service account allowed to invoke that Cloud Run service and read the `pgx-engine-data` bucket. Unset = this computer's `gcloud` sign-in (local work) |
+| `PIPELINE_API_URL` | the pipeline's entry point, `https://pgx-entry-point-service-527347938351.asia-south1.run.app`. Unset = batches are refused. On Vercel the portal signs in to GCP with no key, through the backend's Workload Identity Federation (Vercel OIDC → `pgx-web-reader-sa`); locally, with this computer's `gcloud` login |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay → API keys, and the secret of the webhook to `<site>/api/razorpay` (event `order.paid`). Unset = Add funds says online payment is being set up |
 | `ADMIN_PASSWORD` | the admin portal's password (unset = the portal stays shut). Changing it signs admins out |
 | `RESEND_API_KEY` | Resend (resend.com) key for alert emails to admin@3billionpairs.com; the domain must be verified there. Unset = alerts are only logged |

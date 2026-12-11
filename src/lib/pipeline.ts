@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { createSign } from "node:crypto";
 import { promisify } from "node:util";
+import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { strToU8, zipSync } from "fflate";
 import { adminDb } from "./db";
@@ -181,40 +181,44 @@ export async function checkPipeline(db: SupabaseClient, labId: string): Promise<
   }
 }
 
-// Signing in to Google Cloud: an identity token to call the entry point, an access token to read
-// results. On Vercel, from a service account's key (GOOGLE_SERVICE_ACCOUNT_KEY: the key file's
-// JSON). Without one, from the gcloud login of the computer the portal runs on (local work).
-const SERVICE_ACCOUNT = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+// Signing in to Google Cloud: an identity token to call the entry point (an access token is
+// refused there), an access token to read results. On Vercel, through the backend's Workload
+// Identity Federation: Vercel's OIDC token for this request is swapped for a Google one, which then
+// acts as the portal's service account. No key file. Locally, the gcloud login of this computer.
+const WIF_PROVIDER = "//iam.googleapis.com/projects/527347938351/locations/global/workloadIdentityPools/vercel/providers/vercel-pgx-web";
+const PORTAL_ACCOUNT = "pgx-web-reader-sa@pgx-engine-498217.iam.gserviceaccount.com";
 const tokens = new Map<string, { value: string; until: number }>();
 async function token(kind: "identity" | "access") {
   const cached = tokens.get(kind);
   if (cached && cached.until > Date.now()) return cached.value;
-  const value = SERVICE_ACCOUNT
-    ? await serviceAccountToken(kind, SERVICE_ACCOUNT)
+  const value = process.env.VERCEL
+    ? await federatedToken(kind)
     : (await promisify(execFile)("gcloud", ["auth", `print-${kind}-token`])).stdout.trim();
   tokens.set(kind, { value, until: Date.now() + 45 * 60_000 }); // they last an hour
   return value;
 }
 
-/** Google's JWT-bearer sign-in: a claim signed with the service account's key, swapped for a token. */
-export async function serviceAccountToken(kind: "identity" | "access", keyJson: string) {
-  const { client_email, private_key } = JSON.parse(keyJson) as { client_email: string; private_key: string };
-  const now = Math.floor(Date.now() / 1000);
-  const claim = {
-    iss: client_email, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
-    // Cloud Run checks the identity token was made for it; storage needs only reading.
-    ...(kind === "identity" ? { target_audience: new URL(ENTRY!).origin } : { scope: "https://www.googleapis.com/auth/devstorage.read_only" }),
-  };
-  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const unsigned = `${part({ alg: "RS256", typ: "JWT" })}.${part(claim)}`;
-  const assertion = `${unsigned}.${createSign("RSA-SHA256").update(unsigned).sign(private_key, "base64url")}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  const body = (await res.json().catch(() => ({}))) as { id_token?: string; access_token?: string; error_description?: string };
-  const value = kind === "identity" ? body.id_token : body.access_token;
-  if (!value) throw new Error(`Google sign-in refused (HTTP ${res.status}): ${body.error_description ?? "no token"}`);
-  return value;
+async function federatedToken(kind: "identity" | "access") {
+  const vercel = (await headers()).get("x-vercel-oidc-token") ?? process.env.VERCEL_OIDC_TOKEN;
+  if (!vercel) throw new Error("No Vercel OIDC token in this request (Project Settings → Security → OIDC Federation)");
+  const { access_token } = await google("https://sts.googleapis.com/v1/token", new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+    audience: WIF_PROVIDER,
+    scope: "https://www.googleapis.com/auth/cloud-platform",
+    requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+    subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+    subject_token: vercel,
+  }));
+  const as = `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${PORTAL_ACCOUNT}`;
+  const auth = { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" };
+  return kind === "identity"
+    ? (await google(`${as}:generateIdToken`, JSON.stringify({ audience: new URL(ENTRY!).origin, includeEmail: true }), auth)).token
+    : (await google(`${as}:generateAccessToken`, JSON.stringify({ scope: ["https://www.googleapis.com/auth/devstorage.read_only"] }), auth)).accessToken;
+}
+
+async function google(url: string, body: BodyInit, headers?: Record<string, string>) {
+  const res = await fetch(url, { method: "POST", body, headers, signal: AbortSignal.timeout(15_000) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Google sign-in refused at ${url.split("?")[0]} (HTTP ${res.status}): ${json.error_description ?? json.error?.message ?? JSON.stringify(json)}`);
+  return json;
 }
