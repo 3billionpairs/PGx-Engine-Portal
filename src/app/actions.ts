@@ -9,7 +9,7 @@ import { adminDb, getLab, userDb, type Lab, type Report, type SignatureSnap } fr
 import { blankDetails, DRUGS, exportToLims, getLimsSample, listLimsSamples, type Assembly, type BasicInfo, type Drug, type LimsListing, type LimsSample } from "@/lib/lims";
 import { gstOn, plural } from "@/lib/format";
 import { toPdfs } from "@/lib/pdf";
-import { submitToPipeline } from "@/lib/pipeline";
+import { pipelineConnected, submitToPipeline } from "@/lib/pipeline";
 import { checkoutSigned, createOrder, creditPayment, razorpayKey } from "@/lib/razorpay";
 import { reportHtml, savePdf, signedPdf } from "@/lib/report";
 
@@ -128,6 +128,7 @@ type NewSample = { sampleId: string; gvcfUrl: string; basicInfo: BasicInfo; requ
 
 /** Charges the batch, creates its reports and sends them to the pipeline; then opens the batch. */
 async function startBatch(lab: Lab, user: { email: string }, samples: NewSample[], taken: string): Promise<Result> {
+  if (!pipelineConnected) return { error: "The analysis service isn't connected yet, so batches can't run. Nothing was charged. Contact us." };
   const { data: batchId, error } = await adminDb().rpc("submit_batch", {
     p_lab: lab.id,
     p_user: user.email,

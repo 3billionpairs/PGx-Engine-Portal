@@ -1,7 +1,4 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { adminDb, type Report, type SignatureSnap } from "./db";
-import type { Drug } from "./lims";
 import { fmtDate, fmtDateTime } from "./format";
 import { toPdfs } from "./pdf";
 
@@ -34,37 +31,10 @@ export async function reportHtml(r: Report, signing?: { with: Signed; at: string
 
 /** The HTML the pipeline made for this sample (copied into our storage when it finished). */
 async function pipelineHtml(r: Report) {
-  // Reports made before the real pipeline was connected show the bundled sample report.
-  if (!r.html_path) return onlyDrugs(await readFile(path.join(process.cwd(), "src/lib/mock/sample-report.html"), "utf8"), r.requested_drugs);
+  if (!r.html_path) throw new Error(`Report ${r.id} has no result from the pipeline yet.`);
   const { data, error } = await adminDb().storage.from("reports").download(r.html_path);
   if (error) throw error;
   return data.text();
-}
-
-/**
- * The bundled sample covers all 65 drugs; keep only the requested ones, as the pipeline does.
- * A drug's blocks run from its heading (<div class="dh" id="d-pa…">) to <div class="dend">.
- */
-function onlyDrugs(html: string, drugs: Drug[]) {
-  const want = new Set(drugs.map((d) => `d-${d.id.toLowerCase()}`));
-  return html.replace(FLOW, (_, open: string, json: string, close: string) => {
-    const flow = JSON.parse(json) as { sections: { id: string; sub?: { id: string }[]; items: { html: string }[] }[] };
-    const sec = flow.sections.find((s) => s.id === "drugs")!;
-    sec.sub = sec.sub?.filter((d) => want.has(d.id)); // its contents entries
-    for (const g of flow.sections.find((s) => s.id === "genotype")!.items) // "Used for <a href=#d-…>" links
-      g.html = g.html
-        .replace(/<a href="#(d-[^"]+)">[^<]*<\/a>/g, (a, id: string) => (want.has(id) ? a : ""))
-        .replace('<span class="used">Used for </span>', "");
-    let keep = true;
-    sec.items = sec.items.filter(({ html }) => {
-      const id = html.match(/^<div class="dh" id="([^"]+)"/)?.[1];
-      if (id) keep = want.has(id);
-      const k = keep;
-      if (html.startsWith('<div class="dend"')) keep = true;
-      return k;
-    });
-    return open + JSON.stringify(flow).replace(/</g, "\\u003c") + close;
-  });
 }
 
 // Details a report can't be signed without; any other empty one prints as "—".

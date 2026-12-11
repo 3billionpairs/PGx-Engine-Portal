@@ -4,8 +4,8 @@ Lab portal for the PGx pipeline. Labs pull samples from their LIMS, run them thr
 pipeline in batches (paid from a prepaid wallet), review and e-sign the reports, then export the
 signed PDFs back to their LIMS.
 
-Next.js 16 (App Router) + Supabase (Postgres, Auth). Payments, the real LIMS API and the real
-pipeline API are not wired yet; mocks stand in for them (see "Plugging in the real services").
+Next.js 16 (App Router) + Supabase (Postgres, Auth), with the GCP pipeline and Razorpay. The labs'
+LIMS APIs are not wired yet; a demo LIMS stands in (see "Plugging in the real services").
 
 ## Run locally
 
@@ -28,7 +28,9 @@ Checks: `supabase test db` runs the wallet rules (`supabase/tests/wallet.test.sq
 | `SUPABASE_URL` | Supabase → Project Settings → API |
 | `SUPABASE_PUBLISHABLE_KEY` | same page (`sb_publishable_…`) |
 | `SUPABASE_SECRET_KEY` | same page (`sb_secret_…`). Server only. |
-| `PIPELINE_API_URL` | the pipeline's entry point (Cloud Run); unset = mock pipeline. For now the portal calls it, and reads the `pgx-engine-data` bucket, with this computer's `gcloud` sign-in, so leave it unset on Vercel until the pipeline sign-in is settled |
+| `PIPELINE_API_URL` | the pipeline's entry point, `https://pgx-entry-point-service-527347938351.asia-south1.run.app`. Unset = batches are refused |
+| `GOOGLE_SERVICE_ACCOUNT_KEY` | the JSON key of a service account allowed to invoke that Cloud Run service and read the `pgx-engine-data` bucket. Unset = this computer's `gcloud` sign-in (local work) |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay → API keys, and the secret of the webhook to `<site>/api/razorpay` (event `order.paid`). Unset = Add funds says online payment is being set up |
 | `ADMIN_PASSWORD` | the admin portal's password (unset = the portal stays shut). Changing it signs admins out |
 | `RESEND_API_KEY` | Resend (resend.com) key for alert emails to admin@3billionpairs.com; the domain must be verified there. Unset = alerts are only logged |
 
@@ -42,8 +44,8 @@ straight to Supabase Storage through one-time links the app hands out.
 2. **Supabase → Authentication → Sign In / Providers**: turn off **Allow new users to sign up**
    (accounts come from the admin portal). Keep the **Email** provider on: turning it off stops
    sign-in too.
-3. **Vercel**: import the repo, add the variables above (not `PIPELINE_API_URL` for now, so the
-   mock pipeline runs), and set the Functions region to the Supabase project's (Mumbai is `bom1`).
+3. **Vercel**: import the repo, add the variables above, and set the Functions region to the
+   Supabase project's (Mumbai is `bom1`).
 4. **Clients**: add them in the admin portal.
 
 ## Admin portal (`/ops-pgx-3bp`)
@@ -114,9 +116,9 @@ and the notice in `src/app/login/page.tsx`, when payments are live.
 | LIMS API 2: one sample's details | `src/lib/lims.ts` → `getLimsSample()` | mock |
 | LIMS API 3: export a signed PDF | `src/lib/lims.ts` → `exportToLims()` | mock: accepts everything |
 | Pipeline submit | `src/lib/pipeline.ts` → `submitToPipeline()` | real when `PIPELINE_API_URL` is set: one pipeline batch per genome build (`pipeline_batch` on each report), all as the pipeline's `example-lab` |
-| Pipeline results | `src/lib/pipeline.ts` → `checkPipeline()` | real: checks the pipeline's storage for `report.html` / `error.json` on page loads (at most every 15 s; a scheduled job once hosted). Mock without the URL: runs finish after 10–30 s |
-| Report file | `src/lib/report.ts` → `reportHtml()` | the pipeline's own HTML, copied into the `reports` bucket; reports from before the real pipeline show the bundled sample |
-| Payments | `src/app/(app)/settings/page.tsx` "Add funds" | disabled |
+| Pipeline results | `src/lib/pipeline.ts` → `checkPipeline()` | checks the pipeline's storage for `report.html` / `error.json` on page loads (at most every 15 s per lab) |
+| Report file | `src/lib/report.ts` → `reportHtml()` | the pipeline's own HTML, copied into the `reports` bucket |
+| Payments | `src/components/add-funds.tsx`, `src/lib/razorpay.ts`, `src/app/api/razorpay` | Razorpay Checkout, with the webhook as backup |
 
 Each lab's LIMS API (formats, and which ID they use for a sample) is agreed when the lab is
 onboarded. Ask that API 3 is safe to call twice for the same sample (a retry replaces the PDF).

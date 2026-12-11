@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createSign } from "node:crypto";
 import { promisify } from "node:util";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { strToU8, zipSync } from "fflate";
@@ -6,8 +7,9 @@ import { adminDb } from "./db";
 import { downloadGvcf, type Assembly, type Drug } from "./lims";
 import { notify } from "./notify";
 
-// The pipeline's entry point (Cloud Run). Unset: the mock at the bottom plays the pipeline.
+// The pipeline's entry point (Cloud Run). Unset: batches are refused, as there's nothing to run them.
 const ENTRY = process.env.PIPELINE_API_URL;
+export const pipelineConnected = !!ENTRY;
 const DATA = "pgx-engine-data"; // the pipeline's storage bucket, where results appear
 // ponytail: every lab runs as the pipeline's example lab until labs are set up on its side.
 const PIPELINE_LAB = "example-lab";
@@ -46,7 +48,6 @@ async function send(db: SupabaseClient, ids: string[], build: Assembly) {
     .select("id, runs, assembly, gvcf_url, requested_drugs")
     .returns<(Run & { gvcf_url: string; requested_drugs: Drug[] })[]>();
   if (error) throw error;
-  if (!ENTRY) return;
 
   let reply: { sampleId: string; workflow_execution?: string; error?: string }[];
   try {
@@ -65,7 +66,7 @@ async function send(db: SupabaseClient, ids: string[], build: Assembly) {
     form.set("batch_id", batch);
     form.set("assembly", build);
     form.set("file", new Blob([zipSync(zip)], { type: "application/zip" }), "batch.zip");
-    const res = await fetch(ENTRY, {
+    const res = await fetch(ENTRY!, {
       method: "POST",
       body: form,
       headers: { Authorization: `Bearer ${await token("identity")}` },
@@ -107,9 +108,8 @@ async function runFailed(db: SupabaseClient, r: Run, error: string) {
   await send(db, [r.id], r.assembly);
 }
 
-/** Emails the team about a pipeline error. Not for the mock, whose errors are made up. */
+/** Emails the team about a pipeline error. */
 async function alertTeam(db: SupabaseClient, r: Run, error: string, outcome: string) {
-  if (!ENTRY) return;
   const { data } = await db.from("reports").select("sample_id, pipeline_batch, labs(name)").eq("id", r.id)
     .single<{ sample_id: string; pipeline_batch: string | null; labs: { name: string } }>();
   await notify(`Pipeline error on run ${r.runs} of ${RUNS}: sample ${data?.sample_id}`, [
@@ -131,7 +131,7 @@ const lastCheck = new Map<string, number>();
  * storage); error.json → runFailed(). Returns true if anything changed.
  */
 export async function checkPipeline(db: SupabaseClient, labId: string): Promise<boolean> {
-  if (!ENTRY) return advanceMockPipeline(db, labId);
+  if (!ENTRY) return false;
   // ponytail: runs on page loads, at most every 15 s per lab. Once hosted, a job every minute.
   if (Date.now() - (lastCheck.get(labId) ?? 0) < 15_000) return false;
   lastCheck.set(labId, Date.now());
@@ -181,43 +181,40 @@ export async function checkPipeline(db: SupabaseClient, labId: string): Promise<
   }
 }
 
-// ponytail: borrows the gcloud sign-in of the computer the portal runs on, as the backend's
-// submit_batch.py does. Replace once the plan for the portal's access to the pipeline is settled.
+// Signing in to Google Cloud: an identity token to call the entry point, an access token to read
+// results. On Vercel, from a service account's key (GOOGLE_SERVICE_ACCOUNT_KEY: the key file's
+// JSON). Without one, from the gcloud login of the computer the portal runs on (local work).
+const SERVICE_ACCOUNT = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
 const tokens = new Map<string, { value: string; until: number }>();
 async function token(kind: "identity" | "access") {
   const cached = tokens.get(kind);
   if (cached && cached.until > Date.now()) return cached.value;
-  const value = (await promisify(execFile)("gcloud", ["auth", `print-${kind}-token`])).stdout.trim();
+  const value = SERVICE_ACCOUNT
+    ? await serviceAccountToken(kind, SERVICE_ACCOUNT)
+    : (await promisify(execFile)("gcloud", ["auth", `print-${kind}-token`])).stdout.trim();
   tokens.set(kind, { value, until: Date.now() + 45 * 60_000 }); // they last an hour
   return value;
 }
 
-// ---------- mock, used while PIPELINE_API_URL is unset ----------
-
-// A run "finishes" 10–30 s after it was sent. About 1 sample in 16 errors on its first run only,
-// and 1 in 16 on every run, so both the quiet re-run and the final failure stay exercised.
-const MOCK_ERROR = "Variant calling stopped unexpectedly (exit code 137).";
-
-async function advanceMockPipeline(db: SupabaseClient, labId: string) {
-  const { data } = await db
-    .from("reports")
-    .select("id, runs, assembly, updated_at")
-    .eq("lab_id", labId)
-    .eq("status", "processing");
-
-  let changed = false;
-  for (const r of data ?? []) {
-    const due = 10_000 + (parseInt(r.id.slice(0, 2), 16) % 20) * 1000;
-    if (Date.now() - Date.parse(r.updated_at) < due) continue;
-    changed = true;
-    const h = parseInt(r.id.slice(2, 4), 16) % 16;
-    if (h === 0 || (h === 1 && r.runs === 1)) await runFailed(db, r, MOCK_ERROR);
-    else
-      await db
-        .from("reports")
-        .update({ status: "ready", updated_at: new Date().toISOString() })
-        .eq("id", r.id)
-        .eq("status", "processing");
-  }
-  return changed;
+/** Google's JWT-bearer sign-in: a claim signed with the service account's key, swapped for a token. */
+export async function serviceAccountToken(kind: "identity" | "access", keyJson: string) {
+  const { client_email, private_key } = JSON.parse(keyJson) as { client_email: string; private_key: string };
+  const now = Math.floor(Date.now() / 1000);
+  const claim = {
+    iss: client_email, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+    // Cloud Run checks the identity token was made for it; storage needs only reading.
+    ...(kind === "identity" ? { target_audience: new URL(ENTRY!).origin } : { scope: "https://www.googleapis.com/auth/devstorage.read_only" }),
+  };
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const unsigned = `${part({ alg: "RS256", typ: "JWT" })}.${part(claim)}`;
+  const assertion = `${unsigned}.${createSign("RSA-SHA256").update(unsigned).sign(private_key, "base64url")}`;
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as { id_token?: string; access_token?: string; error_description?: string };
+  const value = kind === "identity" ? body.id_token : body.access_token;
+  if (!value) throw new Error(`Google sign-in refused (HTTP ${res.status}): ${body.error_description ?? "no token"}`);
+  return value;
 }
