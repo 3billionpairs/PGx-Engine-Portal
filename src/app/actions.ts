@@ -135,7 +135,7 @@ async function startBatch(lab: Lab, user: { email: string }, samples: NewSample[
     p_samples: samples.map(({ assembly: _, ...s }) => s),
   });
   if (error?.message === "Insufficient balance")
-    return { error: `Your balance isn't enough for ${plural(samples.length, "report")}. Add funds in Settings, or use fewer samples.` };
+    return { error: `You don't have enough credits for ${plural(samples.length, "report")}. Buy credits in Settings, or use fewer samples.` };
   if (error?.code === "23505") return { error: taken };
   if (error) return { error: error.message };
   await submitToPipeline(batchId, Object.fromEntries(samples.map((s) => [s.sampleId, s.assembly])));
@@ -286,15 +286,16 @@ export async function signReports(ids: string[], analysedId: string | null, appr
 
 export type Checkout = { key: string; order: string; paise: number; email: string; phone: string | null; lab: string };
 
-/** Starts adding `amount` rupees: a Razorpay order for it plus GST, which the browser then pays. */
-export async function startPayment(amount: number): Promise<{ checkout?: Checkout; error?: string }> {
+/** Starts buying `credits`: a Razorpay order for their price plus GST, which the browser then pays. */
+export async function startPayment(credits: number): Promise<{ checkout?: Checkout; error?: string }> {
   const { lab, user } = await getLab();
-  if (!razorpayKey) return { error: "Online payment isn't available yet. Contact us to add funds." };
-  if (!Number.isInteger(amount) || amount < 1) return { error: "Enter the amount in whole rupees." };
+  if (!razorpayKey) return { error: "Online payment isn't available yet. Contact us to buy credits." };
+  if (!Number.isInteger(credits) || credits < 1 || credits > 10_000) return { error: "Enter how many credits to buy, as a whole number." };
+  const amount = credits * lab.price_per_report;
   const gst = gstOn(amount);
   const paise = Math.round((amount + gst) * 100);
   try {
-    const order = await createOrder(paise, { lab: lab.name, email: lab.email });
+    const order = await createOrder(paise, { lab: lab.name, email: lab.email, credits: String(credits) });
     const { error } = await adminDb().from("payments").insert({ order_id: order, lab_id: lab.id, amount, gst });
     if (error) throw error;
     return { checkout: { key: razorpayKey, order, paise, email: user.email, phone: lab.phone, lab: lab.name } };
@@ -310,7 +311,7 @@ export async function confirmPayment(r: { razorpay_order_id: string; razorpay_pa
   if (!checkoutSigned(r.razorpay_order_id, r.razorpay_payment_id, r.razorpay_signature))
     return { error: "We couldn't confirm this payment. If money left your account, contact us with the payment reference." };
   await creditPayment(r.razorpay_order_id, r.razorpay_payment_id);
-  return { notice: "Payment received. Your balance is updated." };
+  return { notice: "Payment received. Your credits are updated." };
 }
 
 // ---------- export ----------

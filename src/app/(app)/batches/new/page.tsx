@@ -5,6 +5,7 @@ import { LimsPicker } from "@/components/lims-picker";
 import { Body, PageHeader } from "@/components/ui";
 import { UploadForm } from "@/components/upload-form";
 import { getLab } from "@/lib/db";
+import { creditsOf } from "@/lib/format";
 import { DRUGS } from "@/lib/lims";
 
 export const metadata = { title: "New batch" };
@@ -19,8 +20,8 @@ export default async function NewBatch({ searchParams }: PageProps<"/batches/new
   const { lab } = await getLab();
   const { from } = await searchParams;
   const step = from === "lims" || from === "upload" ? from : "choose";
-  // Only how many reports the balance covers reaches the browser, never prices.
-  const canAfford = Math.floor(lab.balance / lab.price_per_report);
+  // Only credits (how many reports the balance covers) reach the browser, never prices.
+  const canAfford = creditsOf(lab.balance, lab.price_per_report);
 
   return (
     <>

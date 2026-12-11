@@ -43,9 +43,9 @@ export function Nav({ labName, email, lowBalance }: { labName: string; email: st
       <div className={`space-y-3 border-rule-2 p-3 md:mt-auto md:block md:border-t ${lowBalance ? "" : "hidden"}`}>
         {lowBalance && (
           <div role="status" className="rounded border border-warn/30 bg-warn-soft p-3 text-sm">
-            <p className="flex items-center gap-1.5 font-semibold text-warn"><TriangleAlert className="size-4" aria-hidden /> Balance is low</p>
-            <p className="mt-0.5 text-ink-2">Add funds so new batches aren&apos;t blocked.</p>
-            <Link href="/settings#funds" className="btn btn-sm mt-2 w-full">Add funds</Link>
+            <p className="flex items-center gap-1.5 font-semibold text-warn"><TriangleAlert className="size-4" aria-hidden /> Credits are low</p>
+            <p className="mt-0.5 text-ink-2">Buy credits so new batches aren&apos;t blocked.</p>
+            <Link href="/settings#funds" className="btn btn-sm mt-2 w-full">Buy credits</Link>
           </div>
         )}
         <Link

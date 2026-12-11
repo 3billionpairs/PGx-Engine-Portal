@@ -32,6 +32,11 @@ export const shown = (r: Pick<Report, "status" | "exported_at" | "export_error">
 /** Samples usually take about 30 minutes in the pipeline; past an hour, say so. */
 export const takingLong = (r: Pick<Report, "status" | "created_at">) =>
   r.status === "processing" && Date.now() - Date.parse(r.created_at) > 60 * 60_000;
-/** Below this the sidebar and Settings warn that the balance is running low. */
-export const LOW_BALANCE = 20_000; // ₹
+/**
+ * Labs see credits, never rupees: 1 credit = 1 report at the lab's price (set in the admin portal),
+ * so prices stay between the business owners. Rounded down; a remainder below one report is unused.
+ */
+export const creditsOf = (rupees: number, price: number) => Math.floor(rupees / price + 1e-9);
+/** Below this many credits the sidebar and Settings warn that they're running low. */
+export const LOW_CREDITS = 10;
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;

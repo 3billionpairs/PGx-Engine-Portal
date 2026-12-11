@@ -113,8 +113,8 @@ export function LimsPicker({ initial, canAfford }: { initial: Fetched; canAfford
             <p role="alert" className="text-sm font-semibold text-bad">
               {error || (
                 <>
-                  Your balance covers {plural(canAfford, "report")}. Deselect {count - canAfford}, or{" "}
-                  <Link href="/settings#funds" className="underline">add funds</Link>.
+                  You have {plural(canAfford, "credit")}, 1 per report. Deselect {count - canAfford}, or{" "}
+                  <Link href="/settings#funds" className="underline">buy credits</Link>.
                 </>
               )}
             </p>

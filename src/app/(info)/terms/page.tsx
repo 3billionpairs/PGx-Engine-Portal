@@ -44,9 +44,10 @@ export default function TermsPage() {
 
       <h2>Prices and payment</h2>
       <p>
-        Your lab pays the price per report set in its agreement with us, from a prepaid balance in the portal. Each
+        Your lab pays the price per report set in its agreement with us, from a prepaid balance that the portal
+        shows as credits: one credit is one report. Each
         sample is charged when you submit a batch. If a report fails on our side, its charge is refunded, as set out in
-        the <Link href="/refunds">refund and return policy</Link>. Prices are exclusive of GST. When you add funds, GST at 18% and the payment
+        the <Link href="/refunds">refund and return policy</Link>. Prices are exclusive of GST. When you buy credits, GST at 18% and the payment
         gateway’s fee are added to the amount you pay, and shown before you pay.
       </p>
 

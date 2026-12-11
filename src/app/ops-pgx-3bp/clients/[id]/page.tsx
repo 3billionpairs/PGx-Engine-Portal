@@ -4,7 +4,7 @@ import { ArrowLeft, Building2, History, KeyRound, Layers, Wallet } from "lucide-
 import { ActionForm } from "@/components/action-form";
 import { ADMIN, clientStatus, requireAdmin } from "@/lib/admin";
 import { adminDb } from "@/lib/db";
-import { fmtDateTime, inr } from "@/lib/format";
+import { creditsOf, fmtDateTime, inr, plural } from "@/lib/format";
 import { addFunds, issuePassword, updateClient } from "../../actions";
 
 type Batch = { id: string; code: string; created_at: string; created_by: string; total: number; processing: number; signed: number; failed: number };
@@ -56,7 +56,7 @@ export default async function ClientPage({ params }: PageProps<"/ops-pgx-3bp/cli
         </section>
 
         <section className="panel p-6" aria-labelledby="funds-h">
-          <h2 id="funds-h" className="flex items-center gap-2 font-bold"><Wallet className="size-4 text-brand" aria-hidden /> Balance: {inr(lab.balance)}</h2>
+          <h2 id="funds-h" className="flex items-center gap-2 font-bold"><Wallet className="size-4 text-brand" aria-hidden /> Balance: {inr(lab.balance)} <span className="font-normal text-ink-2">({plural(creditsOf(lab.balance, lab.price_per_report), "credit")})</span></h2>
           <p className="mt-1 mb-4 text-sm text-ink-2">Add funds the lab paid outside the portal. A negative amount is a correction.</p>
           <ActionForm action={addFunds.bind(null, lab.id)} submit="Add to balance">
             <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">

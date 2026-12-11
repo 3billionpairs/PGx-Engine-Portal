@@ -145,8 +145,8 @@ export function UploadForm({ drugs, canAfford }: { drugs: Drug[]; canAfford: num
               {error ||
                 (short ? (
                   <>
-                    Your balance covers {plural(canAfford, "report")}. Remove {rows.length - canAfford}, or{" "}
-                    <Link href="/settings#funds" className="underline">add funds</Link>.
+                    You have {plural(canAfford, "credit")}, 1 per report. Remove {rows.length - canAfford}, or{" "}
+                    <Link href="/settings#funds" className="underline">buy credits</Link>.
                   </>
                 ) : (
                   `${tooBig!.file.name} is over 50 MB. Remove it, or ask us about larger files.`
